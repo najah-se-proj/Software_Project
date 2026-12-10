@@ -22,7 +22,11 @@ import java.util.UUID;
  * Supports regular, express, and scheduled orders, as well as notifications.
  */
 public class OrderService {
+	/** Additional fee for express orders. */
+	private static final BigDecimal EXPRESS_ORDER_FEE = new BigDecimal("5.00");
 
+	/** Default scheduling delay in hours. */
+	private static final int DEFAULT_SCHEDULED_HOURS = 2;
     /** Stores and retrieves orders. */
     private final OrderRepository orderRepository;
 
@@ -189,28 +193,7 @@ public class OrderService {
                     "Order items cannot be empty");
         }
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
-
-        for (OrderItem item : items) {
-
-            if (item == null || item.getMenuItem() == null) {
-                throw new IllegalArgumentException(
-                        "Order item cannot be null");
-            }
-
-            if (item.getQuantity() <= 0) {
-                throw new IllegalArgumentException(
-                        "Quantity must be greater than zero");
-            }
-
-            if (!item.getMenuItem().isAvailable()) {
-                throw new IllegalArgumentException(
-                        "Item is unavailable: "
-                        + item.getMenuItem().getName());
-            }
-
-            totalAmount = totalAmount.add(item.getItemTotal());
-        }
+        BigDecimal totalAmount = validateItemsAndCalculateTotal(items);
 
         if (totalAmount.compareTo(
                 restaurant.getMinimumOrderValue()) < 0) {
@@ -225,7 +208,7 @@ public class OrderService {
         Order newOrder;
         String type = (orderType != null) ? orderType.trim() : "1";
 
-        // Instantiates the order object according to the selected option
+        
         if ("2".equals(type) || "EXPRESS".equalsIgnoreCase(type)) {
             newOrder = new ExpressOrder(
                     orderId,
@@ -233,10 +216,10 @@ public class OrderService {
                     restaurantId,
                     items,
                     totalAmount,
-                    new BigDecimal("5.00")
+                    EXPRESS_ORDER_FEE
             );
         } else if ("3".equals(type) || "SCHEDULED".equalsIgnoreCase(type)) {
-            LocalDateTime deliveryTime = (scheduledTime != null) ? scheduledTime : LocalDateTime.now().plusHours(2);
+            LocalDateTime deliveryTime = (scheduledTime != null) ? scheduledTime : LocalDateTime.now().plusHours(DEFAULT_SCHEDULED_HOURS);
             newOrder = new ScheduledOrder(
                     orderId,
                     customerId,
@@ -288,6 +271,39 @@ public class OrderService {
     }
 
     /**
+     * Validates order items and calculates their total price.
+     *
+     * @param items the list of order items
+     * @return the total price of the order items
+     * @throws IllegalArgumentException if an item is invalid
+     */
+	private BigDecimal validateItemsAndCalculateTotal(List<OrderItem> items) {
+		BigDecimal totalAmount = BigDecimal.ZERO;
+
+        for (OrderItem item : items) {
+
+            if (item == null || item.getMenuItem() == null) {
+                throw new IllegalArgumentException(
+                        "Order item cannot be null");
+            }
+
+            if (item.getQuantity() <= 0) {
+                throw new IllegalArgumentException(
+                        "Quantity must be greater than zero");
+            }
+
+            if (!item.getMenuItem().isAvailable()) {
+                throw new IllegalArgumentException(
+                        "Item is unavailable: "
+                        + item.getMenuItem().getName());
+            }
+
+            totalAmount = totalAmount.add(item.getItemTotal());
+        }
+		return totalAmount;
+	}
+
+    /**
      * Moves an order to the next permitted status and attempts an email notification.
      *
      * @param orderId ID of the order
@@ -298,11 +314,7 @@ public class OrderService {
      */
     public Order updateOrderStatus(String orderId, String newStatus) {
 
-        Order order = orderRepository.findById(orderId);
-
-        if (order == null) {
-            throw new IllegalArgumentException("Order not found");
-        }
+        Order order = findOrderOrThrow(orderId);
 
         if (newStatus == null || newStatus.trim().isEmpty()) {
             throw new IllegalArgumentException("Invalid order status");
@@ -378,11 +390,7 @@ public class OrderService {
     public BigDecimal calculateDeliveryCost(String orderId,
                                             double distance) {
 
-        Order order = orderRepository.findById(orderId);
-
-        if (order == null) {
-            throw new IllegalArgumentException("Order not found");
-        }
+        Order order = findOrderOrThrow(orderId);
 
         BigDecimal deliveryFee =
                 deliveryCostService.calculateDeliveryCost(distance);
@@ -391,4 +399,20 @@ public class OrderService {
 
         return deliveryFee;
     }
+
+    /**
+     * Retrieves an order by its ID and validates its existence.
+     *
+     * @param orderId the ID of the order
+     * @return the existing order
+     * @throws IllegalArgumentException if the order is not found
+     */
+	private Order findOrderOrThrow(String orderId) {
+		Order order = orderRepository.findById(orderId);
+
+        if (order == null) {
+            throw new IllegalArgumentException("Order not found");
+        }
+		return order;
+	}
 }

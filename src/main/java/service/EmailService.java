@@ -47,25 +47,22 @@ public class EmailService {
         });
 
         try {
-            // Build email message
+            
             Message message = new MimeMessage(session);
             message.setFrom(new InternetAddress(username));
             message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(to));
             message.setSubject(subject);
             message.setText(body);
 
-            // Send email
             Transport.send(message);
 
             System.out.println("Email sent successfully to " + to);
 
-        } catch (MessagingException e) {
-            e.printStackTrace();
+        } catch (MessagingException e) {       
             throw new RuntimeException("Failed to send email", e);
         }
     }
     
-    // دالة للتحقق مما إذا كان التنفيذ جارياً من داخل إطار عمل اختبار (JUnit)
     private boolean isTestEnvironment() {
         for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
             if (element.getClassName().startsWith("org.junit.") || 
